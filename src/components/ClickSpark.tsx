@@ -431,16 +431,13 @@ const ClickSpark = forwardRef<ClickSparkHandle, ClickSparkProps>(
       };
 
       const onPointerDown = (event: PointerEvent) => {
-        if (event.pointerType !== 'mouse' || event.button !== 0) return;
+        if (event.button !== 0) return;
         if (settingsRef.current.onlyInteractive && !isInteractiveTarget(event.target)) return;
         lastPress = { time: performance.now(), x: event.clientX, y: event.clientY };
         spawn(event.clientX, event.clientY);
       };
 
       const onClick = (event: MouseEvent) => {
-        const pointerType = (event as PointerEvent).pointerType;
-        if (pointerType === 'mouse') return;
-        if (settingsRef.current.onlyInteractive && !isInteractiveTarget(event.target)) return;
         if (event.detail === 0) {
           const target = event.target instanceof Element ? event.target : root;
           const rect = target.getBoundingClientRect();
@@ -453,8 +450,8 @@ const ClickSpark = forwardRef<ClickSparkHandle, ClickSparkProps>(
         if (!recent) spawn(event.clientX, event.clientY);
       };
 
-      root.addEventListener('pointerdown', onPointerDown, true);
-      root.addEventListener('click', onClick, true);
+      root.addEventListener('pointerdown', onPointerDown);
+      root.addEventListener('click', onClick);
 
       engineRef.current = {
         spark: (x, y) => {
