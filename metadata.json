@@ -1,0 +1,6 @@
+{
+  "name": "JudgeBox",
+  "description": "Online judge and programming contest platform",
+  "capabilities": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

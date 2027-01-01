@@ -1,5 +1,0 @@
--r requirements.txt
-pytest==9.1.1
-httpx==0.29.0
-httpx2==2.13.1
-fakeredis==2.42.0

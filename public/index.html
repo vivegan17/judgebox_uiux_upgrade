@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Judgebox — Custom 75% Mechanical Keyboard</title>
+  <meta name="description" content="Judgebox is a flagship custom 75% mechanical keyboard, CNC-machined from 6063 aluminum with a diagonal-milled brass counterweight, multi-layer acoustic dampening, and hot-swap architecture.">
+  <meta property="og:title" content="Judgebox — Custom 75% Mechanical Keyboard">
+  <meta property="og:description" content="Tactility, perfected. Explore the exploded architecture, tuned acoustics, and brass-weighted craft of the Judgebox flagship keyboard.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="/assets/aistudio/image_a4d7d4af.png">
+  <meta name="theme-color" content="#050505">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23050505' stroke='%23C8A25A' stroke-width='1.5'/%3E%3Cpath d='M10 10h12v2.4h-4.7V22c0 2.5-1.5 4-4 4-1.3 0-2.4-.4-3.3-1l1-2c.6.4 1.3.7 2 .7 1.1 0 1.7-.6 1.7-1.8v-9.5H10V10z' fill='%23E2C27F'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to content</a>
+
+  <!-- Fixed Minimal Apple-Style Top Navigation -->
+  <header class="site-header" id="site-header">
+    <div class="header-inner">
+      <a href="#overview" class="brand" aria-label="Judgebox home">Judgebox</a>
+
+      <nav class="primary-nav" aria-label="Primary navigation">
+        <a href="#overview" data-nav="overview">Overview</a>
+        <a href="#architecture" data-nav="architecture">Architecture</a>
+        <a href="#acoustics" data-nav="acoustics">Acoustics</a>
+        <a href="#specs" data-nav="specs">Specs</a>
+        <a href="#buy" data-nav="buy">Buy</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="#buy" class="btn-nav-cta">Experience Judgebox</a>
+        <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-nav">
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="load-progress" id="load-progress" aria-hidden="true">
+      <div class="load-progress-bar" id="load-progress-bar"></div>
+    </div>
+  </header>
+
+  <!-- Mobile Navigation Drawer -->
+  <div class="mobile-nav" id="mobile-nav" aria-hidden="true">
+    <nav aria-label="Mobile navigation">
+      <a href="#overview">Overview</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#acoustics">Acoustics</a>
+      <a href="#specs">Specs</a>
+      <a href="#buy">Buy</a>
+      <a href="#buy" class="btn-primary mobile-nav-cta">Experience Judgebox</a>
+    </nav>
+  </div>
+
+  <main id="main-content">
+    <!-- ==================== 1. SCROLLYTELLING HERO & EXPLOSION STAGE ==================== -->
+    <section id="overview" class="scroll-stage" aria-label="Judgebox interactive disassembly">
+      <div class="stage-viewport">
+        <div class="stage-glow" aria-hidden="true"></div>
+
+        <canvas id="sequence-canvas" aria-label="Judgebox custom 75% mechanical keyboard disassembly animation"></canvas>
+
+        <!-- Vertical alignment guide hairlines visible during explosion -->
+        <div class="guide-lines" id="guide-lines" aria-hidden="true">
+          <span class="guide-line guide-left"></span>
+          <span class="guide-line guide-center-l"></span>
+          <span class="guide-line guide-center-r"></span>
+          <span class="guide-line guide-right"></span>
+        </div>
+
+        <!-- Edge scrims for guaranteed WCAG AA legibility -->
+        <div class="stage-scrim stage-scrim-top" aria-hidden="true"></div>
+        <div class="stage-scrim stage-scrim-bottom" aria-hidden="true"></div>
+        <div class="stage-scrim stage-scrim-side" id="scrim-side" aria-hidden="true"></div>
+
+        <!-- Chapter 0: 0–15% Assembled Hero -->
+        <div class="chapter chapter-hero is-active" data-chapter="0" id="chapter-0">
+          <div class="chapter-inner-center">
+            <h1 class="display-title">Judgebox</h1>
+            <p class="hero-subheadline">Tactility, perfected.</p>
+            <p class="hero-lead">A custom 75% mechanical keyboard, CNC-machined for balance, acoustics, and focus.</p>
+          </div>
+          <div class="scroll-cue" id="scroll-cue" aria-hidden="true">
+            <span class="scroll-cue-label">Scroll to explore</span>
+            <span class="scroll-cue-stem"></span>
+          </div>
+        </div>
+
+        <!-- Chapter 1: 15–40% Controlled Vertical Explosion (Left) -->
+        <div class="chapter chapter-left" data-chapter="1" id="chapter-1">
+          <div class="chapter-card">
+            <p class="eyebrow">01 · Architecture</p>
+            <h2 class="chapter-heading">Precision-engineered<br>for feel.</h2>
+            <p class="chapter-body">
+              Bead-blasted 6063 anodized aluminum encloses sculpted matte black keycaps, a knurled rotary encoder knob, and bronze-spring mechanical switches suspended on soft gasket isolation.
+            </p>
+            <div class="chapter-meta-line">
+              <span>6063 CNC Aluminum</span>
+              <span class="meta-sep">·</span>
+              <span>Gasket-Mounted</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chapter 2: 40–65% Tuned Acoustics (Right) -->
+        <div class="chapter chapter-right" data-chapter="2" id="chapter-2">
+          <div class="chapter-card">
+            <p class="eyebrow">02 · Acoustics</p>
+            <h2 class="chapter-heading">Tuned acoustics,<br>redefined.</h2>
+            <div class="chapter-lines">
+              <p>Multi-layer dampening absorbs hollow resonance.</p>
+              <p>Gasket isolation softens every bottom-out.</p>
+              <p>Every keystroke stays pure—clean, solid, and deeply balanced.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chapter 3: 65–85% Electronics & Brass Weight (Left) -->
+        <div class="chapter chapter-left" data-chapter="3" id="chapter-3">
+          <div class="chapter-card">
+            <p class="eyebrow">03 · Core &amp; Mass</p>
+            <h2 class="chapter-heading">Built from the<br>core up.</h2>
+            <p class="chapter-body">
+              A matte black hot-swap PCB with gold-ringed sockets links to a side-mounted USB-C daughterboard for zero-latency wired stability. Beneath it, a diagonal-milled solid brass counterweight anchors every stroke.
+            </p>
+            <div class="chapter-meta-line">
+              <span>Hot-Swap PCB</span>
+              <span class="meta-sep">·</span>
+              <span>Milled Brass Weight</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chapter 4: 85–100% Locked Final Exploded Master Diagram (image.png) -->
+        <div class="chapter chapter-finale" data-chapter="4" id="chapter-4">
+          <div class="chapter-finale-inner">
+            <h2 class="finale-heading">Feel every stroke.<br>Hear nothing else.</h2>
+            <p class="finale-subheadline">Judgebox. Engineered for focus, built to endure.</p>
+            <div class="finale-actions">
+              <a href="#buy" class="btn-primary">Experience Judgebox</a>
+              <a href="#specs" class="btn-text-link">See full specs</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vertical Chapter Progress Rail -->
+        <aside class="chapter-rail" aria-label="Scroll sequence chapters">
+          <button type="button" class="rail-item is-active" data-jump="0.02" aria-label="Overview: Assembled Hero">
+            <span class="rail-label">Overview</span>
+            <span class="rail-tick"></span>
+          </button>
+          <button type="button" class="rail-item" data-jump="0.28" aria-label="Architecture: Top Frame and Switches">
+            <span class="rail-label">Feel</span>
+            <span class="rail-tick"></span>
+          </button>
+          <button type="button" class="rail-item" data-jump="0.53" aria-label="Acoustics: Dampening Stack">
+            <span class="rail-label">Acoustics</span>
+            <span class="rail-tick"></span>
+          </button>
+          <button type="button" class="rail-item" data-jump="0.74" aria-label="Core: PCB and Brass Weight">
+            <span class="rail-label">Core</span>
+            <span class="rail-tick"></span>
+          </button>
+          <button type="button" class="rail-item" data-jump="0.94" aria-label="Exploded View Finale">
+            <span class="rail-label">Anatomy</span>
+            <span class="rail-tick"></span>
+          </button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== 2. INTERACTIVE LAYER ANATOMY ==================== -->
+    <section id="architecture" class="content-section section-surface">
+      <div class="container">
+        <div class="section-header reveal">
+          <p class="eyebrow">Architecture</p>
+          <h2 class="section-title">Eight precision layers.<br>Zero wasted mass.</h2>
+          <p class="section-lead">Select any assembly layer to isolate its position inside the Judgebox exploded chassis.</p>
+        </div>
+
+        <div class="anatomy-layout reveal">
+          <div class="anatomy-visual">
+            <div class="anatomy-frame">
+              <img src="/assets/aistudio/image_a4d7d4af.png" alt="Judgebox exploded 8-layer mechanical keyboard diagram" loading="lazy">
+              <div class="anatomy-band" id="anatomy-band" aria-hidden="true">
+                <span class="anatomy-band-label" id="anatomy-band-label">01 · Keycaps &amp; Rotary Knob</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="anatomy-list" role="tablist" aria-label="Keyboard assembly layers">
+            <button type="button" class="anatomy-row is-active" role="tab" aria-selected="true" data-layer="0" data-top="6" data-height="19" data-label="01 · Keycaps &amp; Rotary Knob">
+              <span class="anatomy-index">01</span>
+              <span class="anatomy-content">
+                <span class="anatomy-name">Sculpted Keycaps &amp; Knurled Knob</span>
+                <span class="anatomy-desc">Double-shot matte PBT keycaps paired with a diamond-knurled anodized aluminum rotary dial.</span>
+              </span>
+              <span class="anatomy-spec">1.6 mm wall</span>
+            </button>
+
+            <button type="button" class="anatomy-row" role="tab" aria-selected="false" data-layer="1" data-top="18" data-height="19" data-label="02 · Switches &amp; Encoder">
+              <span class="anatomy-index">02</span>
+              <span class="anatomy-content">
+                <span class="anatomy-name">Mechanical Switches &amp; Bronze Springs</span>
+                <span class="anatomy-desc">Factory-lubed linear, tactile, or silent switches with progressive coiled bronze springs and tactile EC11 encoder.</span>
+              </span>
+              <span class="anatomy-spec">5-pin MX</span>
+            </button>
+
+            <button type="button" class="anatomy-row" role="tab" aria-selected="false" data-layer="2" data-top="27" data-height="18" data-label="03 · CNC Top Frame">
+              <span class="anatomy-index">03</span>
+              <span class="anatomy-content">
+                <span class="anatomy-name">Anodized Aluminum Top Case</span>
+                <span class="anatomy-desc">Single-block 6063 aluminum milled to 0.05 mm tolerances and bead-blasted for a soft obsidian finish.</span>
+              </span>
+              <span class="anatomy-spec">6063-T6</span>
+            </button>
+
+            <button type="button" class="anatomy-row" role="tab" aria-selected="false" data-layer="3" data-top="42" data-height="14" data-label="04 · Gasket Strips &amp; Plate">
+              <span class="anatomy-index">04</span>
+              <span class="anatomy-content">
+                <span class="anatomy-name">Gasket Strips &amp; Switch Plate</span>
+                <span class="anatomy-desc">Poron gasket isolation strips decouple the flex-cut switch plate from rigid metal-on-metal contact.</span>
+              </span>
+              <span class="anatomy-spec">1.5 mm flex</span>
+            </button>
+
+            <button type="button" class="anatomy-row" role="tab" aria-selected="false" data-layer="4" data-top="51" data-height="14" data-label="05 · Acoustic Foam">
+              <span class="anatomy-index">05</span>
+              <span class="anatomy-content">
+                <span class="anatomy-name">Perforated Acoustic Dampening</span>
+                <span class="anatomy-desc">Open-cell Poron plate foam and 0.5 mm IXPE switch sheet shape a deep, unified sound signature.</span>
+              </span>
+              <span class="anatomy-spec">3.5 mm stack</span>
+            </button>
+
+            <button type="button" class="anatomy-row" role="tab" aria-selected="false" data-layer="5" data-top="59" data-height="16" data-label="06 · Hot-Swap PCB &amp; USB-C">
+              <span class="anatomy-index">06</span>
+              <span class="anatomy-content">
+                <span class="anatomy-name">Hot-Swap PCB &amp; Daughterboard</span>
+                <span class="anatomy-desc">Matte black 1.6 mm PCB with gold-ringed sockets and an isolated side-mounted USB-C daughterboard.</span>
+              </span>
+              <span class="anatomy-spec">1000 Hz</span>
+            </button>
+
+            <button type="button" class="anatomy-row" role="tab" aria-selected="false" data-layer="6" data-top="71" data-height="12" data-label="07 · Lower Case Foam">
+              <span class="anatomy-index">07</span>
+              <span class="anatomy-content">
+                <span class="anatomy-name">Lower Case Resonance Foam</span>
+                <span class="anatomy-desc">Custom-cut bottom chamber barrier eliminates hollow chassis ping while preserving natural plate travel.</span>
+              </span>
+              <span class="anatomy-spec">2.0 mm Poron</span>
+            </button>
+
+            <button type="button" class="anatomy-row" role="tab" aria-selected="false" data-layer="7" data-top="77" data-height="18" data-label="08 · Chassis &amp; Brass Weight">
+              <span class="anatomy-index">08</span>
+              <span class="anatomy-content">
+                <span class="anatomy-name">Bottom Chassis &amp; Brass Weight</span>
+                <span class="anatomy-desc">Solid aluminum lower housing with a diagonal-milled raw brass counterweight, hex fasteners, and silicone feet.</span>
+              </span>
+              <span class="anatomy-spec">2.1 kg total</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. ACOUSTICS & SOUND SIGNATURE TESTER ==================== -->
+    <section id="acoustics" class="content-section section-obsidian">
+      <div class="container">
+        <div class="acoustics-grid reveal">
+          <div class="acoustics-editorial">
+            <p class="eyebrow">Acoustics</p>
+            <h2 class="section-title">Silence where it should be.<br>Depth where it matters.</h2>
+            <p class="section-lead">Every contact surface inside Judgebox is isolated and tuned—from screw-in PCB stabilizers to the mass-damped brass base.</p>
+
+            <div class="acoustic-pillars">
+              <div class="pillar-row">
+                <span class="pillar-metric">−14 dB</span>
+                <div>
+                  <h3 class="pillar-title">Hollow ping eliminated</h3>
+                  <p class="pillar-text">Dual Poron chambers and an IXPE switch sheet suppress high-frequency metallic echo.</p>
+                </div>
+              </div>
+              <div class="pillar-row">
+                <span class="pillar-metric">6.5°</span>
+                <div>
+                  <h3 class="pillar-title">Balanced typing angle</h3>
+                  <p class="pillar-text">Ergonomic wrist clearance with 18.2 mm front lip height for sustained, fatigue-free sessions.</p>
+                </div>
+              </div>
+              <div class="pillar-row">
+                <span class="pillar-metric">2.1 kg</span>
+                <div>
+                  <h3 class="pillar-title">Inert brass floor</h3>
+                  <p class="pillar-text">Diagonal-milled solid brass locks vibration into the desk rather than radiating upward.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sound-studio">
+            <div class="sound-header">
+              <span class="sound-title">Acoustic Preview</span>
+              <span class="sound-hint" id="sound-hint">Synthesized · Tap keys or type</span>
+            </div>
+
+            <div class="switch-tabs" role="tablist" aria-label="Switch sound profiles">
+              <button type="button" class="switch-tab is-active" role="tab" aria-selected="true" data-switch="linear">
+                <span>Obsidian Linear</span>
+                <small>62g · Deep</small>
+              </button>
+              <button type="button" class="switch-tab" role="tab" aria-selected="false" data-switch="tactile">
+                <span>Brass Tactile</span>
+                <small>67g · Crisp</small>
+              </button>
+              <button type="button" class="switch-tab" role="tab" aria-selected="false" data-switch="silent">
+                <span>Whisper Silent</span>
+                <small>55g · Muted</small>
+              </button>
+            </div>
+
+            <div class="waveform-wrap" aria-hidden="true">
+              <canvas id="acoustic-canvas" width="520" height="84"></canvas>
+            </div>
+
+            <div class="mini-deck" id="mini-deck" aria-label="Interactive mechanical key tester">
+              <div class="key-row">
+                <button type="button" class="keycap" data-key="J">J</button>
+                <button type="button" class="keycap" data-key="U">U</button>
+                <button type="button" class="keycap" data-key="D">D</button>
+                <button type="button" class="keycap" data-key="G">G</button>
+                <button type="button" class="keycap" data-key="E">E</button>
+                <button type="button" class="keycap" data-key="B">B</button>
+                <button type="button" class="keycap" data-key="O">O</button>
+                <button type="button" class="keycap" data-key="X">X</button>
+              </div>
+              <div class="key-row key-row-space">
+                <button type="button" class="keycap keycap-space" data-key="Space">Space</button>
+              </div>
+            </div>
+
+            <div class="sound-footer">
+              <span id="profile-summary" class="profile-summary">Obsidian Linear — 45g actuation, 62g bottom-out, deep resonant thock.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. TECHNICAL SPECIFICATIONS ==================== -->
+    <section id="specs" class="content-section section-surface">
+      <div class="container">
+        <div class="section-header reveal">
+          <p class="eyebrow">Specifications</p>
+          <h2 class="section-title">Engineered to tolerance.</h2>
+        </div>
+
+        <div class="specs-sheet reveal">
+          <div class="specs-group">
+            <h3 class="specs-group-title">Chassis &amp; Weight</h3>
+            <dl class="specs-list">
+              <div class="spec-item"><dt>Layout</dt><dd>75% compact exploded (81 keys + rotary knob)</dd></div>
+              <div class="spec-item"><dt>Enclosure</dt><dd>CNC-machined 6063-T6 anodized aluminum</dd></div>
+              <div class="spec-item"><dt>Internal Weight</dt><dd>Diagonal-milled solid raw brass (clear PVD coated)</dd></div>
+              <div class="spec-item"><dt>Dimensions</dt><dd>328.4 × 141.2 × 32.6 mm</dd></div>
+              <div class="spec-item"><dt>Front Height</dt><dd>18.2 mm</dd></div>
+              <div class="spec-item"><dt>Typing Angle</dt><dd>6.5°</dd></div>
+              <div class="spec-item"><dt>Assembled Weight</dt><dd>2,140 g</dd></div>
+            </dl>
+          </div>
+
+          <div class="specs-group">
+            <h3 class="specs-group-title">Typing &amp; Acoustics</h3>
+            <dl class="specs-list">
+              <div class="spec-item"><dt>Mounting System</dt><dd>Isolated Poron gasket mount</dd></div>
+              <div class="spec-item"><dt>Switch Plate</dt><dd>1.5 mm flex-cut FR4 (Polycarbonate / Brass optional)</dd></div>
+              <div class="spec-item"><dt>Dampening Stack</dt><dd>3.5 mm Poron plate foam · 0.5 mm IXPE sheet · 2.0 mm case foam</dd></div>
+              <div class="spec-item"><dt>Stabilizers</dt><dd>PCB screw-in, factory-tuned and lubricated</dd></div>
+              <div class="spec-item"><dt>Keycaps</dt><dd>Double-shot matte black PBT, Cherry profile</dd></div>
+              <div class="spec-item"><dt>Rotary Control</dt><dd>Diamond-knurled aluminum knob · tactile detent EC11 encoder</dd></div>
+            </dl>
+          </div>
+
+          <div class="specs-group">
+            <h3 class="specs-group-title">Electronics &amp; Firmware</h3>
+            <dl class="specs-list">
+              <div class="spec-item"><dt>PCB</dt><dd>1.6 mm matte black, south-facing, 5-pin hot-swap</dd></div>
+              <div class="spec-item"><dt>Sockets</dt><dd>Gold-ringed Kailh hot-swap sockets</dd></div>
+              <div class="spec-item"><dt>Connectivity</dt><dd>Wired USB-C via isolated side daughterboard</dd></div>
+              <div class="spec-item"><dt>Polling Rate</dt><dd>1,000 Hz · sub-1 ms latency</dd></div>
+              <div class="spec-item"><dt>Firmware</dt><dd>QMK / VIA open-source remappable</dd></div>
+              <div class="spec-item"><dt>Compatibility</dt><dd>macOS, Windows, Linux</dd></div>
+            </dl>
+          </div>
+
+          <div class="specs-group">
+            <h3 class="specs-group-title">Included in the Box</h3>
+            <dl class="specs-list">
+              <div class="spec-item"><dt>Keyboard</dt><dd>Judgebox 75% fully assembled flagship unit</dd></div>
+              <div class="spec-item"><dt>Cable</dt><dd>1.8 m braided matte black USB-C cable</dd></div>
+              <div class="spec-item"><dt>Tools</dt><dd>Machined hex driver, switch puller, wire keycap puller</dd></div>
+              <div class="spec-item"><dt>Spares</dt><dd>4 extra switches, gasket strips, silicone feet</dd></div>
+              <div class="spec-item"><dt>Warranty</dt><dd>3-year hardware &amp; finish guarantee</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. CONFIGURATOR & RESERVE ==================== -->
+    <section id="buy" class="content-section section-obsidian">
+      <div class="container">
+        <div class="buy-layout reveal">
+          <div class="buy-showcase">
+            <div class="buy-image-frame">
+              <img id="buy-preview-img" src="/assets/aistudio/ezgif-frame-057_756456db.jpg" alt="Judgebox Obsidian Black custom 75% mechanical keyboard" loading="lazy">
+              <div class="buy-preview-mask" id="buy-preview-mask" aria-hidden="true"></div>
+            </div>
+            <div class="buy-view-switch" role="group" aria-label="Product preview mode">
+              <button type="button" class="view-toggle is-active" data-view="assembled">Assembled</button>
+              <button type="button" class="view-toggle" data-view="exploded">Exploded Diagram</button>
+            </div>
+          </div>
+
+          <div class="configurator">
+            <p class="eyebrow">Batch 04 · Limited Production</p>
+            <h2 class="buy-title">Experience Judgebox</h2>
+            <p class="buy-subtitle">Obsidian Black Anodized · Diagonal-Milled Brass Weight</p>
+
+            <div class="config-group">
+              <div class="config-label">Switch Feel</div>
+              <div class="config-options" data-group="switch">
+                <button type="button" class="config-option is-active" data-value="Obsidian Linear" data-price="0">
+                  <span>Obsidian Linear</span>
+                  <span class="opt-price">Included</span>
+                </button>
+                <button type="button" class="config-option" data-value="Brass Tactile" data-price="0">
+                  <span>Brass Tactile</span>
+                  <span class="opt-price">Included</span>
+                </button>
+                <button type="button" class="config-option" data-value="Whisper Silent" data-price="15">
+                  <span>Whisper Silent</span>
+                  <span class="opt-price">+$15</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="config-group">
+              <div class="config-label">Switch Plate</div>
+              <div class="config-options" data-group="plate">
+                <button type="button" class="config-option is-active" data-value="FR4 Matte Black" data-price="0">
+                  <span>FR4 Matte Black</span>
+                  <span class="opt-price">Included</span>
+                </button>
+                <button type="button" class="config-option" data-value="Polycarbonate" data-price="15">
+                  <span>Polycarbonate</span>
+                  <span class="opt-price">+$15</span>
+                </button>
+                <button type="button" class="config-option" data-value="Brushed Brass" data-price="45">
+                  <span>Brushed Brass</span>
+                  <span class="opt-price">+$45</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="config-group">
+              <div class="config-label">Layout</div>
+              <div class="config-options config-options-2" data-group="layout">
+                <button type="button" class="config-option is-active" data-value="ANSI 75%" data-price="0">
+                  <span>ANSI 75%</span>
+                  <span class="opt-price">Standard</span>
+                </button>
+                <button type="button" class="config-option" data-value="ISO 75%" data-price="0">
+                  <span>ISO 75%</span>
+                  <span class="opt-price">Standard</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="config-group">
+              <div class="config-label">USB-C Cable</div>
+              <div class="config-options config-options-2" data-group="cable">
+                <button type="button" class="config-option is-active" data-value="Graphite Braided" data-price="0">
+                  <span>Graphite Braided</span>
+                  <span class="opt-price">Included</span>
+                </button>
+                <button type="button" class="config-option" data-value="Brass-Accented Coiled" data-price="35">
+                  <span>Brass Coiled</span>
+                  <span class="opt-price">+$35</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="buy-summary">
+              <div>
+                <div class="price-display" id="total-price">$389</div>
+                <div class="shipping-note">Estimated dispatch · Ships in 3–4 weeks</div>
+              </div>
+              <button type="button" class="btn-primary btn-reserve" id="open-reserve">Reserve Allocation</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Quiet Editorial Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <span class="brand">Judgebox</span>
+        <span class="footer-tagline">Precision in every press.</span>
+      </div>
+      <nav class="footer-links" aria-label="Footer navigation">
+        <a href="#overview">Overview</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#acoustics">Acoustics</a>
+        <a href="#specs">Specs</a>
+        <a href="#buy">Buy</a>
+      </nav>
+      <p class="footer-copy">© 2027 Judgebox Hardware. All rights reserved.</p>
+    </div>
+  </footer>
+
+  <!-- Reservation Modal -->
+  <div class="modal-backdrop" id="reserve-modal" role="dialog" aria-modal="true" aria-labelledby="reserve-modal-title" aria-hidden="true">
+    <div class="modal-panel">
+      <button type="button" class="modal-close" id="close-reserve" aria-label="Close reservation dialog">&times;</button>
+
+      <div id="reserve-form-state">
+        <p class="eyebrow">Batch 04 Allocation</p>
+        <h2 class="modal-title" id="reserve-modal-title">Reserve your Judgebox</h2>
+        <p class="modal-summary" id="modal-config-summary">Obsidian Linear · FR4 Matte Black · ANSI 75% · Graphite Braided</p>
+
+        <form id="reserve-form" novalidate>
+          <label class="field-label" for="reserve-email">Email address</label>
+          <input type="email" id="reserve-email" class="field-input" placeholder="you@domain.com" autocomplete="email" required>
+          <p class="field-error" id="reserve-error" role="alert"></p>
+
+          <div class="modal-total-row">
+            <span>Total due at dispatch</span>
+            <strong id="modal-total-price">$389</strong>
+          </div>
+
+          <button type="submit" class="btn-primary modal-submit">Confirm Reservation</button>
+          <p class="modal-note">No payment charged today. You will receive allocation confirmation by email.</p>
+        </form>
+      </div>
+
+      <div id="reserve-success-state" class="reserve-success" hidden>
+        <p class="eyebrow">Reservation Confirmed</p>
+        <h2 class="modal-title">You are in Batch 04.</h2>
+        <p class="modal-summary" id="success-message"></p>
+        <div class="receipt-box">
+          <div class="receipt-row"><span>Allocation ID</span><strong id="receipt-id">JB-04-0000</strong></div>
+          <div class="receipt-row"><span>Build</span><strong id="receipt-build"></strong></div>
+          <div class="receipt-row"><span>Total</span><strong id="receipt-total">$389</strong></div>
+        </div>
+        <button type="button" class="btn-primary modal-submit" id="done-reserve">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

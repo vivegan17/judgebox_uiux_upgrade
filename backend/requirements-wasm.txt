@@ -1,3 +1,0 @@
-# Extra packages for the WebAssembly sandbox (RUNNER=wasm). See DEPLOY-FREE.md.
-wasmtime==51.0.0   # the WebAssembly runtime
-ziglang==0.17.1    # Zig's clang, which compiles C and C++ to WebAssembly
