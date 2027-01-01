@@ -920,26 +920,35 @@ app.post('/api/admin/rejudge', authenticate, (req, res) => {
 app.use('/api', (_req, res) => {
     res.status(404).json({ detail: 'API route not found' });
 });
-async function startServer() {
+if (process.env.NODE_ENV !== 'production' && process.env.VERCEL !== '1') {
     const distDir = path.join(__dirname, 'dist');
     const distAltDir = path.join(__dirname, '..', 'dist');
     const resolvedDist = fs.existsSync(distDir) ? distDir : distAltDir;
-    if (process.env.NODE_ENV !== 'production') {
-        const { createServer: createViteServer } = await import('vite');
+    import('vite').then(async ({ createServer: createViteServer }) => {
         const vite = await createViteServer({
             server: { middlewareMode: true },
             appType: 'spa',
         });
         app.use(vite.middlewares);
-    }
-    else if (fs.existsSync(resolvedDist)) {
+        app.listen(Number(PORT), '0.0.0.0', () => {
+            console.log(`JudgeBox dev server running on http://0.0.0.0:${PORT}`);
+        });
+    });
+}
+else {
+    const distDir = path.join(__dirname, 'dist');
+    const distAltDir = path.join(__dirname, '..', 'dist');
+    const resolvedDist = fs.existsSync(distDir) ? distDir : distAltDir;
+    if (fs.existsSync(resolvedDist)) {
         app.use(express.static(resolvedDist));
         app.get('*', (_req, res) => {
             res.sendFile(path.join(resolvedDist, 'index.html'));
         });
     }
-    app.listen(Number(PORT), '0.0.0.0', () => {
-        console.log(`JudgeBox server running on http://0.0.0.0:${PORT}`);
-    });
+    if (!process.env.VERCEL) {
+        app.listen(Number(PORT), '0.0.0.0', () => {
+            console.log(`JudgeBox server running on http://0.0.0.0:${PORT}`);
+        });
+    }
 }
-startServer();
+export default app;
