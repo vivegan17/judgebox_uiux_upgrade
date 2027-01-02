@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { LogOut } from 'lucide-react';
-import { api, getToken, setToken } from './api';
+import { api, getToken, onUnauthorized, setToken } from './api';
 import { AppConfig, HelperContext, User } from './types';
 import { AuthView } from './components/AuthView';
 import { ProblemsView } from './components/ProblemsView';
@@ -89,6 +89,16 @@ export function App() {
       active = false;
     };
   }, [loadWorkspaceData]);
+
+  useEffect(() => {
+    return onUnauthorized((msg) => {
+      setMe(null);
+      setHelperOpen(false);
+      setHelperContext(null);
+      location.hash = '#/';
+      showToast(msg || 'Invalid or expired session. Please sign in.');
+    });
+  }, [showToast]);
 
   useEffect(() => {
     if (me && !me.is_admin && route.view === 'admin') {

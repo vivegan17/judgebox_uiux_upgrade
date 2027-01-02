@@ -29,6 +29,22 @@ export function loadValue(key: string): string | null {
   }
 }
 
+type UnauthorizedListener = (message?: string) => void;
+const unauthorizedListeners = new Set<UnauthorizedListener>();
+
+export function onUnauthorized(fn: UnauthorizedListener): () => void {
+  unauthorizedListeners.add(fn);
+  return () => unauthorizedListeners.delete(fn);
+}
+
+function notifyUnauthorized(message?: string) {
+  unauthorizedListeners.forEach((fn) => {
+    try {
+      fn(message);
+    } catch {}
+  });
+}
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
@@ -41,6 +57,15 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   if (res.status === 204) return null as unknown as T;
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (
+      res.status === 401 &&
+      path !== '/api/auth/login' &&
+      path !== '/api/auth/register' &&
+      path !== '/api/auth/reset-password'
+    ) {
+      setToken(null);
+      notifyUnauthorized(body.detail || 'Invalid or expired session');
+    }
     throw new Error(body.detail || `Something went wrong (${res.status}).`);
   }
   return body as T;

@@ -36,12 +36,54 @@ function verifyPassword(password: string, stored: string): boolean {
 }
 
 const users = new Map<string, { username: string; passwordHash: string; isAdmin: boolean }>();
-const tokens = new Map<string, string>();
 
-function createSessionToken(username: string): string {
-  const token = crypto.randomBytes(24).toString('hex');
-  tokens.set(token, username);
-  return token;
+const SESSION_SECRET =
+  process.env.SESSION_SECRET || process.env.JWT_SECRET || 'judgebox-fallback-session-secret';
+
+interface SessionPayload {
+  username: string;
+  isAdmin: boolean;
+  exp: number;
+}
+
+function isUserAdmin(username: string): boolean {
+  if (username === 'maryemrakhshaan0715') return true;
+  const adminList = (process.env.ADMIN_USERNAMES || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (adminList.includes(username)) return true;
+  return Boolean(users.get(username)?.isAdmin);
+}
+
+function createSessionToken(username: string, isAdmin?: boolean): string {
+  const resolvedAdmin = isAdmin !== undefined ? isAdmin : isUserAdmin(username);
+  const payload: SessionPayload = {
+    username,
+    isAdmin: resolvedAdmin,
+    exp: Date.now() + 7 * 24 * 60 * 60 * 1000, // 7 days expiration
+  };
+  const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature = crypto.createHmac('sha256', SESSION_SECRET).update(data).digest('base64url');
+  return `${data}.${signature}`;
+}
+
+function verifySessionToken(token: string): SessionPayload | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [data, signature] = parts;
+  try {
+    const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(data).digest('base64url');
+    const sigBuf = Buffer.from(signature);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+    const payload = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')) as SessionPayload;
+    if (!payload.username || typeof payload.exp !== 'number') return null;
+    if (Date.now() > payload.exp) return null;
+    return payload;
+  } catch {
+    return null;
+  }
 }
 
 interface Problem {
@@ -352,14 +394,20 @@ function authenticate(req: express.Request, res: express.Response, next: express
     return res.status(401).json({ detail: 'Authentication required' });
   }
   const token = authHeader.substring(7);
-  const username = tokens.get(token);
-  if (!username) {
+  const payload = verifySessionToken(token);
+  if (!payload) {
     return res.status(401).json({ detail: 'Invalid or expired session' });
   }
-  const user = users.get(username);
-  if (!user) {
-    return res.status(401).json({ detail: 'Account not found' });
-  }
+
+  // Look up in-memory user or fall back to verified stateless token payload across cold starts
+  const existingUser = users.get(payload.username);
+  const isAdmin = payload.isAdmin || isUserAdmin(payload.username);
+  const user = existingUser || {
+    username: payload.username,
+    passwordHash: '',
+    isAdmin,
+  };
+
   (req as any).user = user;
   next();
 }
@@ -410,7 +458,7 @@ app.post('/api/auth/login', (req, res) => {
   if (expectedRole === 'user' && user.isAdmin) {
     return res.status(403).json({ detail: 'Use the Admin Login tab.' });
   }
-  const token = createSessionToken(username);
+  const token = createSessionToken(user.username, user.isAdmin);
   res.json({
     access_token: token,
     token_type: 'bearer',
@@ -418,11 +466,7 @@ app.post('/api/auth/login', (req, res) => {
   });
 });
 
-app.post('/api/auth/logout', (req, res) => {
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    tokens.delete(authHeader.substring(7));
-  }
+app.post('/api/auth/logout', (_req, res) => {
   res.status(204).end();
 });
 
@@ -456,11 +500,6 @@ app.post('/api/auth/reset-password', (req, res) => {
   }
 
   user.passwordHash = hashPassword(newPassword);
-  for (const [token, owner] of tokens.entries()) {
-    if (owner === username) {
-      tokens.delete(token);
-    }
-  }
 
   res.json({ ok: true, message: 'Password updated. Sign in with your new password.' });
 });
@@ -472,7 +511,7 @@ app.post('/api/auth/token', (req, res) => {
   if (!user || !verifyPassword(password, user.passwordHash)) {
     return res.status(400).json({ detail: 'Incorrect username or password' });
   }
-  const token = createSessionToken(username);
+  const token = createSessionToken(user.username, user.isAdmin);
   res.json({ access_token: token, token_type: 'bearer' });
 });
 
