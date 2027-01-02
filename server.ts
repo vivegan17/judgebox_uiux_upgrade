@@ -13,13 +13,111 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+app.disable('x-powered-by');
+
+// Security headers middleware
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-XSS-Protection', '0');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
+// Catch malformed JSON payload errors cleanly with a 400 response
+app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (err instanceof SyntaxError && 'status' in err && (err as any).status === 400) {
+    return res.status(400).json({ detail: 'Invalid JSON payload.' });
+  }
+  next(err);
+});
+
 const ALLOWED_LANGUAGES = new Set(['cpp', 'c', 'python', 'javascript']);
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,32}$/;
+
+const MAX_CODE_CHARS = 65536; // 64 KB
+const MAX_INPUT_CHARS = 65536; // 64 KB
+const MAX_STATEMENT_CHARS = 65536;
+const MAX_TITLE_CHARS = 120;
+
+function isValidSlug(slug: unknown): boolean {
+  return typeof slug === 'string' && slug.length <= 64 && SLUG_RE.test(slug);
+}
+
+function parsePositiveInt(val: unknown): number | null {
+  const n = Number(val);
+  if (Number.isInteger(n) && n > 0 && n <= 2147483647) return n;
+  return null;
+}
+
+function parseDateIso(raw: unknown): string | null {
+  if (!raw || typeof raw !== 'string' && typeof raw !== 'number') return null;
+  const parsed = Date.parse(String(raw));
+  if (Number.isNaN(parsed)) return null;
+  return new Date(parsed).toISOString();
+}
+
+const asyncHandler = (fn: (req: express.Request, res: express.Response, next: express.NextFunction) => Promise<any>) => {
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+};
+
+// Rate limiter implementation with sliding window and auto-cleanup
+interface RateLimitEntry {
+  count: number;
+  resetTime: number;
+}
+
+function createRateLimiter(windowMs: number, maxRequests: number, message: string) {
+  const hits = new Map<string, RateLimitEntry>();
+
+  const timer = setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of hits.entries()) {
+      if (now > entry.resetTime) {
+        hits.delete(key);
+      }
+    }
+  }, Math.max(10000, windowMs));
+  timer.unref();
+
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown-client';
+    const now = Date.now();
+    let record = hits.get(ip);
+
+    if (!record || now > record.resetTime) {
+      record = { count: 1, resetTime: now + windowMs };
+      hits.set(ip, record);
+      return next();
+    }
+
+    record.count++;
+    if (record.count > maxRequests) {
+      const retryAfterSeconds = Math.ceil((record.resetTime - now) / 1000);
+      res.setHeader('Retry-After', String(retryAfterSeconds));
+      return res.status(429).json({ detail: message });
+    }
+
+    next();
+  };
+}
+
+const authRateLimiter = createRateLimiter(60000, 30, 'Too many requests. Please try again in a minute.');
+const runRateLimiter = createRateLimiter(60000, 45, 'Too many code execution requests. Please wait a minute.');
+
+// Password hashing & timing attack safeguards
+const DUMMY_SALT = '00000000000000000000000000000000';
+const DUMMY_HASH = crypto.scryptSync('dummy-password', DUMMY_SALT, 64);
 
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -29,16 +127,34 @@ function hashPassword(password: string): string {
 
 function verifyPassword(password: string, stored: string): boolean {
   const [salt, keyHex] = stored.split(':');
-  if (!salt || !keyHex) return false;
+  if (!salt || !keyHex) {
+    dummyVerifyPassword(password);
+    return false;
+  }
   const derived = crypto.scryptSync(password, salt, 64);
   const storedBuf = Buffer.from(keyHex, 'hex');
-  return derived.length === storedBuf.length && crypto.timingSafeEqual(derived, storedBuf);
+  if (derived.length !== storedBuf.length) {
+    dummyVerifyPassword(password);
+    return false;
+  }
+  return crypto.timingSafeEqual(derived, storedBuf);
+}
+
+function dummyVerifyPassword(password = 'dummy') {
+  const derived = crypto.scryptSync(password, DUMMY_SALT, 64);
+  crypto.timingSafeEqual(derived, DUMMY_HASH);
+  return false;
 }
 
 const users = new Map<string, { username: string; passwordHash: string; isAdmin: boolean }>();
 
+// Use configured secret or an in-memory random 32-byte secret fallback
+const RUNTIME_SECRET_FALLBACK = crypto.randomBytes(32).toString('hex');
 const SESSION_SECRET =
-  process.env.SESSION_SECRET || process.env.JWT_SECRET || 'judgebox-fallback-session-secret';
+  process.env.SESSION_SECRET ||
+  process.env.JWT_SECRET ||
+  process.env.SECRET_KEY ||
+  RUNTIME_SECRET_FALLBACK;
 
 interface SessionPayload {
   username: string;
@@ -74,7 +190,11 @@ function verifySessionToken(token: string): SessionPayload | null {
     const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(data).digest('base64url');
     const sigBuf = Buffer.from(signature);
     const expBuf = Buffer.from(expectedSig);
-    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    if (sigBuf.length !== expBuf.length) {
+      crypto.timingSafeEqual(DUMMY_HASH, DUMMY_HASH);
+      return null;
+    }
+    if (!crypto.timingSafeEqual(sigBuf, expBuf)) {
       return null;
     }
     const payload = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')) as SessionPayload;
@@ -143,6 +263,27 @@ function seedData() {
     isAdmin: true,
   });
   users.set('student', { username: 'student', passwordHash: hashPassword('student123'), isAdmin: false });
+
+  if (problems.size === 0) {
+    const sampleSlug = 'two-sum';
+    problems.set(sampleSlug, {
+      slug: sampleSlug,
+      title: 'Two Sum',
+      statement: 'Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.\n\nInput:\nFirst line: integer N and target\nSecond line: N space-separated integers\n\nOutput:\nTwo 0-based indices on a single line.',
+      timeLimitMs: 1000,
+      memoryLimitMb: 256,
+      checker: 'exact',
+      isPublic: true,
+    });
+    const sampleTestId = testIdCounter++;
+    tests.set(sampleTestId, {
+      id: sampleTestId,
+      problemSlug: sampleSlug,
+      input: '4 9\n2 7 11 15\n',
+      expectedOutput: '0 1\n',
+      isSample: true,
+    });
+  }
 }
 
 seedData();
@@ -382,7 +523,11 @@ function parseContestProblems(raw: unknown): { letter: string; slug: string }[] 
   for (const line of raw.split('\n')) {
     const parts = line.trim().split(/\s+/);
     if (parts.length >= 2) {
-      out.push({ letter: parts[0].toUpperCase(), slug: parts[1] });
+      const letter = parts[0].toUpperCase();
+      const slug = parts[1];
+      if (/^[A-Z0-9]{1,4}$/.test(letter) && isValidSlug(slug)) {
+        out.push({ letter, slug });
+      }
     }
   }
   return out;
@@ -425,18 +570,18 @@ app.get('/api/config', (_req, res) => {
 });
 
 // ==================== AUTH ====================
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', authRateLimiter, (req, res) => {
   const username = String(req.body?.username || '').trim();
   const password = String(req.body?.password || '');
-  if (!USERNAME_RE.test(username) || password.length < 8) {
-    return res.status(422).json({ detail: 'Username: 3–32 chars (letters, numbers, _). Password: min 8 chars.' });
+  if (!USERNAME_RE.test(username) || password.length < 8 || password.length > 128) {
+    return res.status(422).json({ detail: 'Username: 3–32 chars (letters, numbers, _). Password: 8–128 chars.' });
   }
   if (users.has(username)) {
     return res.status(400).json({ detail: 'Username already taken.' });
   }
   const user = { username, passwordHash: hashPassword(password), isAdmin: false };
   users.set(username, user);
-  const token = createSessionToken(username);
+  const token = createSessionToken(username, false);
   res.json({
     access_token: token,
     token_type: 'bearer',
@@ -444,20 +589,33 @@ app.post('/api/auth/register', (req, res) => {
   });
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', authRateLimiter, (req, res) => {
   const username = String(req.body?.username || '').trim();
   const password = String(req.body?.password || '');
   const expectedRole = req.body?.expected_role;
-  const user = users.get(username);
-  if (!user || !verifyPassword(password, user.passwordHash)) {
+
+  if (password.length > 128) {
+    dummyVerifyPassword('dummy');
     return res.status(401).json({ detail: 'Incorrect username or password.' });
   }
+
+  const user = users.get(username);
+  if (!user) {
+    dummyVerifyPassword(password);
+    return res.status(401).json({ detail: 'Incorrect username or password.' });
+  }
+
+  if (!verifyPassword(password, user.passwordHash)) {
+    return res.status(401).json({ detail: 'Incorrect username or password.' });
+  }
+
   if (expectedRole === 'admin' && !user.isAdmin) {
     return res.status(403).json({ detail: 'This account does not have admin access.' });
   }
   if (expectedRole === 'user' && user.isAdmin) {
     return res.status(403).json({ detail: 'Use the Admin Login tab.' });
   }
+
   const token = createSessionToken(user.username, user.isAdmin);
   res.json({
     access_token: token,
@@ -470,7 +628,7 @@ app.post('/api/auth/logout', (_req, res) => {
   res.status(204).end();
 });
 
-app.post('/api/auth/reset-password', (req, res) => {
+app.post('/api/auth/reset-password', authRateLimiter, (req, res) => {
   const username = String(req.body?.username || '').trim();
   const currentPassword = String(req.body?.current_password || '');
   const newPassword = String(req.body?.new_password || '');
@@ -479,14 +637,21 @@ app.post('/api/auth/reset-password', (req, res) => {
   if (!username || !currentPassword || !newPassword) {
     return res.status(422).json({ detail: 'Fill in username, current password, and new password.' });
   }
-  if (newPassword.length > 128) {
-    return res.status(422).json({ detail: 'New password must be 128 characters or fewer.' });
+  if (currentPassword.length > 128 || newPassword.length > 128) {
+    dummyVerifyPassword('dummy');
+    return res.status(422).json({ detail: 'Password must be 128 characters or fewer.' });
   }
 
   const user = users.get(username);
-  if (!user || !verifyPassword(currentPassword, user.passwordHash)) {
+  if (!user) {
+    dummyVerifyPassword(currentPassword);
     return res.status(401).json({ detail: 'Incorrect username or current password.' });
   }
+
+  if (!verifyPassword(currentPassword, user.passwordHash)) {
+    return res.status(401).json({ detail: 'Incorrect username or current password.' });
+  }
+
   if (expectedRole === 'admin' && !user.isAdmin) {
     return res.status(403).json({ detail: 'This account does not have admin access.' });
   }
@@ -500,15 +665,22 @@ app.post('/api/auth/reset-password', (req, res) => {
   }
 
   user.passwordHash = hashPassword(newPassword);
-
   res.json({ ok: true, message: 'Password updated. Sign in with your new password.' });
 });
 
-app.post('/api/auth/token', (req, res) => {
+app.post('/api/auth/token', authRateLimiter, (req, res) => {
   const username = String(req.body?.username || '').trim();
   const password = String(req.body?.password || '');
+  if (password.length > 128) {
+    dummyVerifyPassword('dummy');
+    return res.status(400).json({ detail: 'Incorrect username or password' });
+  }
   const user = users.get(username);
-  if (!user || !verifyPassword(password, user.passwordHash)) {
+  if (!user) {
+    dummyVerifyPassword(password);
+    return res.status(400).json({ detail: 'Incorrect username or password' });
+  }
+  if (!verifyPassword(password, user.passwordHash)) {
     return res.status(400).json({ detail: 'Incorrect username or password' });
   }
   const token = createSessionToken(user.username, user.isAdmin);
@@ -569,8 +741,11 @@ app.get('/api/problems', authenticate, (req, res) => {
 });
 
 app.get('/api/problems/:slug', authenticate, (req, res) => {
-  const user = (req as any).user;
   const slug = String(req.params.slug);
+  if (!isValidSlug(slug)) {
+    return res.status(400).json({ detail: 'Invalid problem slug format.' });
+  }
+  const user = (req as any).user;
   const p = problems.get(slug);
   if (!p) {
     return res.status(404).json({ detail: 'Problem not found' });
@@ -594,58 +769,85 @@ app.get('/api/problems/:slug', authenticate, (req, res) => {
   });
 });
 
-app.post('/api/problems/:slug/runs', authenticate, async (req, res) => {
-  const language = String(req.body?.language || '');
-  const code = String(req.body?.code || '');
-  const input = String(req.body?.input || '');
-
-  if (!ALLOWED_LANGUAGES.has(language)) {
-    return res.status(422).json({ detail: 'Unsupported language.' });
-  }
-  if (!code.trim()) {
-    return res.status(422).json({ detail: 'Code cannot be empty.' });
-  }
-
-  const slug = String(req.params.slug);
-  const problem = problems.get(slug);
-  const timeoutMs = (problem?.timeLimitMs || 2000) + 500;
-
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jb-run-'));
-  try {
-    const compiled = await compileIfNeeded(language, code, dir);
-    if (compiled.compileError) {
-      return res.json({
-        stdout: '',
-        stderr: compiled.compileError.trim().slice(0, 1600),
-        time_ms: 0,
-        memory_kb: 0,
-        exit_code: 1,
-        verdict: 'Compilation Error',
-      });
+app.post(
+  '/api/problems/:slug/runs',
+  authenticate,
+  runRateLimiter,
+  asyncHandler(async (req, res) => {
+    const slug = String(req.params.slug);
+    if (!isValidSlug(slug)) {
+      return res.status(400).json({ detail: 'Invalid problem slug format.' });
     }
-    const result = await runProcess(compiled.cmd, compiled.args, input, timeoutMs);
-    res.json({
-      stdout: result.stdout,
-      stderr: result.timedOut ? `Time Limit Exceeded (${problem?.timeLimitMs || 2000} ms)` : result.stderr,
-      time_ms: result.timeMs,
-      memory_kb: 8192,
-      exit_code: result.exitCode,
-      verdict: result.timedOut ? 'Time Limit Exceeded' : result.exitCode === 0 ? 'Finished' : 'Runtime Error',
-    });
-  } finally {
+
+    const language = String(req.body?.language || '');
+    const code = String(req.body?.code || '');
+    const input = String(req.body?.input || '');
+
+    if (!ALLOWED_LANGUAGES.has(language)) {
+      return res.status(422).json({ detail: 'Unsupported language.' });
+    }
+    if (!code.trim()) {
+      return res.status(422).json({ detail: 'Code cannot be empty.' });
+    }
+    if (code.length > MAX_CODE_CHARS) {
+      return res.status(422).json({ detail: 'Code exceeds maximum size limit (64 KB).' });
+    }
+    if (input.length > MAX_INPUT_CHARS) {
+      return res.status(422).json({ detail: 'Input exceeds maximum size limit (64 KB).' });
+    }
+
+    const problem = problems.get(slug);
+    if (!problem) {
+      return res.status(404).json({ detail: 'Problem not found' });
+    }
+
+    const user = (req as any).user;
+    if (!problem.isPublic && !user.isAdmin && !isProblemInVisibleContest(slug)) {
+      return res.status(403).json({ detail: 'Problem is not available yet' });
+    }
+
+    const timeoutMs = (problem.timeLimitMs || 2000) + 500;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jb-run-'));
     try {
-      fs.rmSync(dir, { recursive: true, force: true });
-    } catch {
-      // ignore cleanup failures
+      const compiled = await compileIfNeeded(language, code, dir);
+      if (compiled.compileError) {
+        return res.json({
+          stdout: '',
+          stderr: compiled.compileError.trim().slice(0, 1600),
+          time_ms: 0,
+          memory_kb: 0,
+          exit_code: 1,
+          verdict: 'Compilation Error',
+        });
+      }
+      const result = await runProcess(compiled.cmd, compiled.args, input, timeoutMs);
+      res.json({
+        stdout: result.stdout,
+        stderr: result.timedOut ? `Time Limit Exceeded (${problem.timeLimitMs || 2000} ms)` : result.stderr,
+        time_ms: result.timeMs,
+        memory_kb: 8192,
+        exit_code: result.exitCode,
+        verdict: result.timedOut ? 'Time Limit Exceeded' : result.exitCode === 0 ? 'Finished' : 'Runtime Error',
+      });
+    } finally {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // ignore cleanup failures
+      }
     }
-  }
-});
+  })
+);
 
-app.post('/api/problems/:slug/submissions', authenticate, (req, res) => {
+app.post('/api/problems/:slug/submissions', authenticate, runRateLimiter, (req, res) => {
+  const problemSlug = String(req.params.slug);
+  if (!isValidSlug(problemSlug)) {
+    return res.status(400).json({ detail: 'Invalid problem slug format.' });
+  }
+
   const language = String(req.body?.language || '');
   const code = String(req.body?.code || '');
   const contestSlug = req.body?.contest_slug ? String(req.body.contest_slug) : undefined;
-  const problemSlug = String(req.params.slug);
 
   if (!ALLOWED_LANGUAGES.has(language)) {
     return res.status(422).json({ detail: 'Unsupported language.' });
@@ -653,15 +855,44 @@ app.post('/api/problems/:slug/submissions', authenticate, (req, res) => {
   if (!code.trim()) {
     return res.status(422).json({ detail: 'Code cannot be empty.' });
   }
+  if (code.length > MAX_CODE_CHARS) {
+    return res.status(422).json({ detail: 'Code exceeds maximum size limit (64 KB).' });
+  }
+
   const p = problems.get(problemSlug);
   if (!p) {
     return res.status(404).json({ detail: 'Problem not found' });
   }
 
+  const user = (req as any).user;
+  if (!p.isPublic && !user.isAdmin && !isProblemInVisibleContest(problemSlug)) {
+    return res.status(403).json({ detail: 'Problem is not available yet' });
+  }
+
+  if (contestSlug) {
+    if (!isValidSlug(contestSlug)) {
+      return res.status(400).json({ detail: 'Invalid contest slug format.' });
+    }
+    const c = contests.get(contestSlug);
+    if (!c) {
+      return res.status(404).json({ detail: 'Contest not found' });
+    }
+    const state = getContestState(c);
+    if (state === 'upcoming' && !user.isAdmin) {
+      return res.status(403).json({ detail: 'Contest has not started yet' });
+    }
+    if (state === 'ended' && !user.isAdmin) {
+      return res.status(403).json({ detail: 'Contest has already ended' });
+    }
+    if (!c.problems.some((prob) => prob.slug === problemSlug)) {
+      return res.status(400).json({ detail: 'Problem is not part of this contest.' });
+    }
+  }
+
   const subId = subIdCounter++;
   const submission: Submission = {
     id: subId,
-    username: (req as any).user.username,
+    username: user.username,
     problemSlug,
     language,
     code,
@@ -692,7 +923,10 @@ app.post('/api/problems/:slug/submissions', authenticate, (req, res) => {
 
 app.get('/api/submissions/:id', authenticate, (req, res) => {
   const user = (req as any).user;
-  const subId = parseInt(String(req.params.id), 10);
+  const subId = parsePositiveInt(req.params.id);
+  if (!subId) {
+    return res.status(400).json({ detail: 'Invalid submission ID format.' });
+  }
   const sub = submissions.get(subId);
   if (!sub) {
     return res.status(404).json({ detail: 'Submission not found' });
@@ -751,6 +985,9 @@ app.get('/api/contests', authenticate, (_req, res) => {
 
 app.get('/api/contests/:slug', authenticate, (req, res) => {
   const contestSlug = String(req.params.slug);
+  if (!isValidSlug(contestSlug)) {
+    return res.status(400).json({ detail: 'Invalid contest slug format.' });
+  }
   const c = contests.get(contestSlug);
   if (!c) {
     return res.status(404).json({ detail: 'Contest not found' });
@@ -758,9 +995,10 @@ app.get('/api/contests/:slug', authenticate, (req, res) => {
   const now = Date.now();
   const starts = new Date(c.startsAt).getTime();
   const state = getContestState(c, now);
-  const username = (req as any).user.username;
+  const user = (req as any).user;
+  const username = user.username;
 
-  const contestProblems = state === 'upcoming' && !(req as any).user.isAdmin
+  const contestProblems = state === 'upcoming' && !user.isAdmin
     ? []
     : c.problems.map((p) => {
         const prob = problems.get(p.slug);
@@ -865,14 +1103,25 @@ app.post('/api/admin/problems', authenticate, (req, res) => {
   if (!(req as any).user.isAdmin) return res.status(403).json({ detail: 'Admin only' });
   const slug = String(req.body?.slug || '').trim();
   const title = String(req.body?.title || '').trim();
-  if (!SLUG_RE.test(slug)) return res.status(422).json({ detail: 'Slug must be lowercase letters, numbers, and hyphens.' });
-  if (!title) return res.status(422).json({ detail: 'Title is required.' });
-  if (problems.has(slug)) return res.status(409).json({ detail: 'A problem with this slug already exists.' });
+  const statement = String(req.body?.statement || '');
+
+  if (!isValidSlug(slug)) {
+    return res.status(422).json({ detail: 'Slug must be lowercase letters, numbers, and hyphens (max 64 chars).' });
+  }
+  if (!title || title.length > MAX_TITLE_CHARS) {
+    return res.status(422).json({ detail: 'Title is required (max 120 chars).' });
+  }
+  if (statement.length > MAX_STATEMENT_CHARS) {
+    return res.status(422).json({ detail: 'Statement exceeds maximum allowed size (64 KB).' });
+  }
+  if (problems.has(slug)) {
+    return res.status(409).json({ detail: 'A problem with this slug already exists.' });
+  }
 
   const p: Problem = {
     slug,
     title,
-    statement: String(req.body?.statement || ''),
+    statement,
     timeLimitMs: Math.min(10000, Math.max(100, Number(req.body?.time_limit_ms) || 1000)),
     memoryLimitMb: Math.min(2048, Math.max(16, Number(req.body?.memory_limit_mb) || 256)),
     checker: req.body?.checker === 'float' ? 'float' : 'exact',
@@ -884,7 +1133,11 @@ app.post('/api/admin/problems', authenticate, (req, res) => {
 
 app.get('/api/admin/problems/:slug', authenticate, (req, res) => {
   if (!(req as any).user.isAdmin) return res.status(403).json({ detail: 'Admin only' });
-  const p = problems.get(String(req.params.slug));
+  const slug = String(req.params.slug);
+  if (!isValidSlug(slug)) {
+    return res.status(400).json({ detail: 'Invalid problem slug format.' });
+  }
+  const p = problems.get(slug);
   if (!p) return res.status(404).json({ detail: 'Problem not found' });
   res.json({
     slug: p.slug,
@@ -900,11 +1153,20 @@ app.get('/api/admin/problems/:slug', authenticate, (req, res) => {
 app.put('/api/admin/problems/:slug', authenticate, (req, res) => {
   if (!(req as any).user.isAdmin) return res.status(403).json({ detail: 'Admin only' });
   const slug = String(req.params.slug);
+  if (!isValidSlug(slug)) {
+    return res.status(400).json({ detail: 'Invalid problem slug format.' });
+  }
   const existing = problems.get(slug);
   if (!existing) return res.status(404).json({ detail: 'Problem not found' });
   const { title, statement, time_limit_ms, memory_limit_mb, checker, is_public } = req.body || {};
-  if (title !== undefined) existing.title = String(title).trim() || existing.title;
-  if (statement !== undefined) existing.statement = String(statement);
+  if (title !== undefined) {
+    const cleanTitle = String(title).trim();
+    if (cleanTitle && cleanTitle.length <= MAX_TITLE_CHARS) existing.title = cleanTitle;
+  }
+  if (statement !== undefined) {
+    const cleanStmt = String(statement);
+    if (cleanStmt.length <= MAX_STATEMENT_CHARS) existing.statement = cleanStmt;
+  }
   if (time_limit_ms !== undefined) existing.timeLimitMs = Math.min(10000, Math.max(100, Number(time_limit_ms) || 1000));
   if (memory_limit_mb !== undefined) existing.memoryLimitMb = Math.min(2048, Math.max(16, Number(memory_limit_mb) || 256));
   if (checker !== undefined) existing.checker = checker === 'float' ? 'float' : 'exact';
@@ -915,6 +1177,9 @@ app.put('/api/admin/problems/:slug', authenticate, (req, res) => {
 app.get('/api/admin/problems/:slug/tests', authenticate, (req, res) => {
   if (!(req as any).user.isAdmin) return res.status(403).json({ detail: 'Admin only' });
   const problemSlug = String(req.params.slug);
+  if (!isValidSlug(problemSlug)) {
+    return res.status(400).json({ detail: 'Invalid problem slug format.' });
+  }
   if (!problems.has(problemSlug)) return res.status(404).json({ detail: 'Problem not found' });
   const list = Array.from(tests.values())
     .filter((t) => t.problemSlug === problemSlug)
@@ -930,13 +1195,21 @@ app.get('/api/admin/problems/:slug/tests', authenticate, (req, res) => {
 app.post('/api/admin/problems/:slug/tests', authenticate, (req, res) => {
   if (!(req as any).user.isAdmin) return res.status(403).json({ detail: 'Admin only' });
   const problemSlug = String(req.params.slug);
+  if (!isValidSlug(problemSlug)) {
+    return res.status(400).json({ detail: 'Invalid problem slug format.' });
+  }
   if (!problems.has(problemSlug)) return res.status(404).json({ detail: 'Problem not found' });
   const { input, expected_output, is_sample } = req.body || {};
+  const inStr = String(input || '');
+  const outStr = String(expected_output || '');
+  if (inStr.length > MAX_INPUT_CHARS || outStr.length > MAX_INPUT_CHARS) {
+    return res.status(422).json({ detail: 'Test data exceeds maximum size limit (64 KB).' });
+  }
   const t: Test = {
     id: testIdCounter++,
     problemSlug,
-    input: String(input || ''),
-    expectedOutput: String(expected_output || ''),
+    input: inStr,
+    expectedOutput: outStr,
     isSample: Boolean(is_sample),
   };
   tests.set(t.id, t);
@@ -945,13 +1218,24 @@ app.post('/api/admin/problems/:slug/tests', authenticate, (req, res) => {
 
 app.delete('/api/admin/tests/:id', authenticate, (req, res) => {
   if (!(req as any).user.isAdmin) return res.status(403).json({ detail: 'Admin only' });
-  tests.delete(Number(req.params.id));
+  const testId = parsePositiveInt(req.params.id);
+  if (!testId) {
+    return res.status(400).json({ detail: 'Invalid test ID format.' });
+  }
+  if (!tests.has(testId)) {
+    return res.status(404).json({ detail: 'Test case not found.' });
+  }
+  tests.delete(testId);
   res.status(204).end();
 });
 
 app.post('/api/admin/problems/:slug/rejudge', authenticate, (req, res) => {
   if (!(req as any).user.isAdmin) return res.status(403).json({ detail: 'Admin only' });
   const slug = String(req.params.slug);
+  if (!isValidSlug(slug)) {
+    return res.status(400).json({ detail: 'Invalid problem slug format.' });
+  }
+  if (!problems.has(slug)) return res.status(404).json({ detail: 'Problem not found' });
   const matching = Array.from(submissions.values()).filter((s) => s.problemSlug === slug);
   for (const sub of matching) {
     sub.status = 'queued';
@@ -982,17 +1266,24 @@ app.post('/api/admin/contests', authenticate, (req, res) => {
   if (!(req as any).user.isAdmin) return res.status(403).json({ detail: 'Admin only' });
   const slug = String(req.body?.slug || '').trim();
   const title = String(req.body?.title || '').trim();
-  const startsAt = req.body?.starts_at ? new Date(req.body.starts_at).toISOString() : new Date().toISOString();
-  const endsAt = req.body?.ends_at ? new Date(req.body.ends_at).toISOString() : new Date(Date.now() + 3600000).toISOString();
-  if (!SLUG_RE.test(slug)) return res.status(422).json({ detail: 'Slug must be lowercase letters, numbers, and hyphens.' });
-  if (!title) return res.status(422).json({ detail: 'Title is required.' });
+  const rawStarts = req.body?.starts_at;
+  const rawEnds = req.body?.ends_at;
+
+  const startsAt = rawStarts ? parseDateIso(rawStarts) : new Date().toISOString();
+  const endsAt = rawEnds ? parseDateIso(rawEnds) : new Date(Date.now() + 3600000).toISOString();
+
+  if (!startsAt || !endsAt) {
+    return res.status(422).json({ detail: 'Invalid start or end date format.' });
+  }
+  if (!isValidSlug(slug)) return res.status(422).json({ detail: 'Slug must be lowercase letters, numbers, and hyphens.' });
+  if (!title || title.length > MAX_TITLE_CHARS) return res.status(422).json({ detail: 'Title is required (max 120 chars).' });
   if (Date.parse(endsAt) <= Date.parse(startsAt)) return res.status(422).json({ detail: 'End time must be after start time.' });
   if (contests.has(slug)) return res.status(409).json({ detail: 'A contest with this slug already exists.' });
 
   const c: Contest = {
     slug,
     title,
-    description: String(req.body?.description || ''),
+    description: String(req.body?.description || '').slice(0, 4096),
     startsAt,
     endsAt,
     problems: parseContestProblems(req.body?.problems),
@@ -1004,16 +1295,33 @@ app.post('/api/admin/contests', authenticate, (req, res) => {
 app.put('/api/admin/contests/:slug', authenticate, (req, res) => {
   if (!(req as any).user.isAdmin) return res.status(403).json({ detail: 'Admin only' });
   const slug = String(req.params.slug);
+  if (!isValidSlug(slug)) {
+    return res.status(400).json({ detail: 'Invalid contest slug format.' });
+  }
   const existing = contests.get(slug);
   if (!existing) return res.status(404).json({ detail: 'Contest not found' });
   const { title, description, starts_at, ends_at, problems: probsStr } = req.body || {};
-  const nextStart = starts_at ? new Date(starts_at).toISOString() : existing.startsAt;
-  const nextEnd = ends_at ? new Date(ends_at).toISOString() : existing.endsAt;
+
+  let nextStart = existing.startsAt;
+  if (starts_at !== undefined) {
+    const parsedStart = parseDateIso(starts_at);
+    if (!parsedStart) return res.status(422).json({ detail: 'Invalid starts_at date format.' });
+    nextStart = parsedStart;
+  }
+
+  let nextEnd = existing.endsAt;
+  if (ends_at !== undefined) {
+    const parsedEnd = parseDateIso(ends_at);
+    if (!parsedEnd) return res.status(422).json({ detail: 'Invalid ends_at date format.' });
+    nextEnd = parsedEnd;
+  }
+
   if (Date.parse(nextEnd) <= Date.parse(nextStart)) {
     return res.status(422).json({ detail: 'End time must be after start time.' });
   }
-  existing.title = title !== undefined ? String(title).trim() || existing.title : existing.title;
-  existing.description = description !== undefined ? String(description) : existing.description;
+
+  existing.title = title !== undefined ? String(title).trim().slice(0, MAX_TITLE_CHARS) || existing.title : existing.title;
+  existing.description = description !== undefined ? String(description).slice(0, 4096) : existing.description;
   existing.startsAt = nextStart;
   existing.endsAt = nextEnd;
   if (typeof probsStr === 'string') {
@@ -1024,7 +1332,11 @@ app.put('/api/admin/contests/:slug', authenticate, (req, res) => {
 
 app.get('/api/admin/submissions/:id', authenticate, (req, res) => {
   if (!(req as any).user.isAdmin) return res.status(403).json({ detail: 'Admin only' });
-  const sub = submissions.get(Number(req.params.id));
+  const subId = parsePositiveInt(req.params.id);
+  if (!subId) {
+    return res.status(400).json({ detail: 'Invalid submission ID format.' });
+  }
+  const sub = submissions.get(subId);
   if (!sub) return res.status(404).json({ detail: 'Submission not found' });
   res.json({
     id: sub.id,
@@ -1048,39 +1360,50 @@ app.post('/api/admin/rejudge', authenticate, (req, res) => {
   res.json({ rejudged: all.length });
 });
 
+// Central error handling middleware to catch unhandled errors and avoid leaking stack traces
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error('Unhandled server error:', err?.message || err);
+  if (res.headersSent) return;
+  res.status(500).json({ detail: 'Internal server error.' });
+});
+
 app.use('/api', (_req, res) => {
   res.status(404).json({ detail: 'API route not found' });
 });
 
-if (process.env.NODE_ENV !== 'production' && process.env.VERCEL !== '1') {
-  const distDir = path.join(__dirname, 'dist');
-  const distAltDir = path.join(__dirname, '..', 'dist');
-  const resolvedDist = fs.existsSync(distDir) ? distDir : distAltDir;
+const isTest = process.env.NODE_ENV === 'test' || process.env.TEST === '1';
 
-  import('vite').then(async ({ createServer: createViteServer }) => {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+if (!isTest) {
+  if (process.env.NODE_ENV !== 'production' && process.env.VERCEL !== '1') {
+    const distDir = path.join(__dirname, 'dist');
+    const distAltDir = path.join(__dirname, '..', 'dist');
+    const resolvedDist = fs.existsSync(distDir) ? distDir : distAltDir;
+
+    import('vite').then(async ({ createServer: createViteServer }) => {
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+      app.listen(Number(PORT), '0.0.0.0', () => {
+        console.log(`JudgeBox dev server running on http://0.0.0.0:${PORT}`);
+      });
     });
-    app.use(vite.middlewares);
-    app.listen(Number(PORT), '0.0.0.0', () => {
-      console.log(`JudgeBox dev server running on http://0.0.0.0:${PORT}`);
-    });
-  });
-} else {
-  const distDir = path.join(__dirname, 'dist');
-  const distAltDir = path.join(__dirname, '..', 'dist');
-  const resolvedDist = fs.existsSync(distDir) ? distDir : distAltDir;
-  if (fs.existsSync(resolvedDist)) {
-    app.use(express.static(resolvedDist));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(resolvedDist, 'index.html'));
-    });
-  }
-  if (!process.env.VERCEL) {
-    app.listen(Number(PORT), '0.0.0.0', () => {
-      console.log(`JudgeBox server running on http://0.0.0.0:${PORT}`);
-    });
+  } else {
+    const distDir = path.join(__dirname, 'dist');
+    const distAltDir = path.join(__dirname, '..', 'dist');
+    const resolvedDist = fs.existsSync(distDir) ? distDir : distAltDir;
+    if (fs.existsSync(resolvedDist)) {
+      app.use(express.static(resolvedDist));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(resolvedDist, 'index.html'));
+      });
+    }
+    if (!process.env.VERCEL) {
+      app.listen(Number(PORT), '0.0.0.0', () => {
+        console.log(`JudgeBox server running on http://0.0.0.0:${PORT}`);
+      });
+    }
   }
 }
 

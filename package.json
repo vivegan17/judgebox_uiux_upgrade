@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build && tsc -p tsconfig.server.json",
+    "lint": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "test": "TEST=1 tsx tests/backend_audit.ts",
     "start": "node dist-server/server.js"
   },
   "dependencies": {
