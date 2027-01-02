@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { LogOut, Sparkles } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { api, getToken, setToken } from './api';
 import { AppConfig, HelperContext, User } from './types';
 import { AuthView } from './components/AuthView';
@@ -11,6 +11,7 @@ import { HelperDrawer } from './components/HelperDrawer';
 import GhostFibers from './components/GhostFibers';
 import ClickSpark from './components/ClickSpark';
 import { AnchorButton3D, Button3D } from './components/Button3D';
+import { BoxLogo } from './components/BoxLogo';
 
 interface ParsedRoute {
   view: 'problems' | 'submissions' | 'contests' | 'contest' | 'admin';
@@ -167,10 +168,8 @@ export function App() {
         <div className="route-layer auth-loading">
           <div className="panel surface-card">
             <span className="logo" aria-label="JudgeBox">
-              <svg className="waveform-logo" viewBox="0 0 42 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M2 10C6 10 7 4 11 4C15 4 16 16 21 16C26 16 27 4 31 4C35 4 36 10 40 10" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-              <span>Judge</span>Box
+              <BoxLogo />
+              Judge<span>Box</span>
             </span>
           </div>
         </div>
@@ -182,10 +181,8 @@ export function App() {
         <>
           <header className="glass-header">
             <a href="#/" className="logo" aria-label="JudgeBox">
-              <svg className="waveform-logo" viewBox="0 0 42 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M2 10C6 10 7 4 11 4C15 4 16 16 21 16C26 16 27 4 31 4C35 4 36 10 40 10" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-              <span>Judge</span>Box
+              <BoxLogo />
+              Judge<span>Box</span>
             </a>
             <nav id="nav" aria-label="Primary navigation">
               <AnchorButton3D href="#/" variant="nav" active={activeNav === 'problems'}>

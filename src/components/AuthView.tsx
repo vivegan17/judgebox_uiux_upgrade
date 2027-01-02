@@ -3,6 +3,7 @@ import { Shield, User as UserIcon, LogIn, UserPlus, KeyRound } from 'lucide-reac
 import { api, setToken } from '../api';
 import { User } from '../types';
 import { Button3D } from './Button3D';
+import { BoxLogo } from './BoxLogo';
 
 interface AuthViewProps {
   onAuthenticated: (user: User) => void;
@@ -114,10 +115,8 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
       <div className="panel surface-card auth-card">
         <div className="auth-brand">
           <span className="logo" aria-label="JudgeBox">
-            <svg className="waveform-logo" viewBox="0 0 42 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M2 10C6 10 7 4 11 4C15 4 16 16 21 16C26 16 27 4 31 4C35 4 36 10 40 10" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-            <span>Judge</span>Box
+            <BoxLogo />
+            Judge<span>Box</span>
           </span>
         </div>
 

@@ -693,12 +693,24 @@ pre.stderr { color: var(--re); border-color: var(--re-border); margin-top: 8px; 
   gap: 8px;
 }
 
-.waveform-logo {
-  width: 28px;
-  height: 14px;
+.box-logo {
+  width: 22px;
+  height: 22px;
   display: inline-block;
   vertical-align: middle;
-  color: var(--accent-hover);
+  flex-shrink: 0;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.14));
+}
+
+.auth-brand .box-logo {
+  width: 32px;
+  height: 32px;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.18));
+}
+
+.logo:hover .box-logo {
+  transform: translateY(-1px) scale(1.04);
 }
 
 .logo:hover { color: var(--ink); text-decoration: none; }
