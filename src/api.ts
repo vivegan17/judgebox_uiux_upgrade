@@ -1,17 +1,3 @@
-const TOKEN_KEY = 'jb_token';
-
-export function getToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setToken(token: string | null): void {
-  storeValue(TOKEN_KEY, token);
-}
-
 export function storeValue(key: string, value: string | null): void {
   try {
     if (value == null) localStorage.removeItem(key);
@@ -45,25 +31,36 @@ function notifyUnauthorized(message?: string) {
   });
 }
 
-export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();
+const SILENT_401_PATHS = new Set([
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/reset-password',
+  '/api/auth/logout',
+  '/api/me',
+]);
+
+export interface ApiOptions extends RequestInit {
+  silentUnauthorized?: boolean;
+}
+
+export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  const { silentUnauthorized, headers: customHeaders, ...fetchOptions } = options;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+    ...(customHeaders as Record<string, string> | undefined),
   };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  const res = await fetch(path, { ...options, headers });
+
+  const res = await fetch(path, {
+    ...fetchOptions,
+    credentials: 'include',
+    headers,
+  });
+
   if (res.status === 204) return null as unknown as T;
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (
-      res.status === 401 &&
-      path !== '/api/auth/login' &&
-      path !== '/api/auth/register' &&
-      path !== '/api/auth/reset-password'
-    ) {
-      setToken(null);
+    if (res.status === 401 && !silentUnauthorized && !SILENT_401_PATHS.has(path)) {
       notifyUnauthorized(body.detail || 'Invalid or expired session');
     }
     throw new Error(body.detail || `Something went wrong (${res.status}).`);

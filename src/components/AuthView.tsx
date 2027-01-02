@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { Shield, User as UserIcon, LogIn, UserPlus, KeyRound } from 'lucide-react';
-import { api, setToken } from '../api';
+import { api } from '../api';
 import { User } from '../types';
 import { Button3D } from './Button3D';
 import { BoxLogo } from './BoxLogo';
@@ -88,11 +88,10 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
         ? { username: username.trim(), password }
         : { username: username.trim(), password, expected_role: roleTab };
 
-      const res = await api<{ access_token: string; user: User }>(endpoint, {
+      const res = await api<{ user: User }>(endpoint, {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      setToken(res.access_token);
       onAuthenticated(res.user);
     } catch (err: any) {
       setError(err.message || 'Sign in failed.');

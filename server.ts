@@ -1,5 +1,4 @@
 import express from 'express';
-import cors from 'cors';
 import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
@@ -14,6 +13,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
 // Security headers middleware
 app.use((_req, res, next) => {
@@ -27,7 +27,55 @@ app.use((_req, res, next) => {
   next();
 });
 
-app.use(cors());
+const ALLOWED_ORIGINS = new Set(
+  (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+);
+
+function isAllowedOrigin(origin: string | undefined, req: express.Request): boolean {
+  if (!origin) return true;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  try {
+    const parsed = new URL(origin);
+    const forwardedHost =
+      typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : '';
+    const host = forwardedHost || req.headers.host || '';
+    if (host && parsed.host === host) return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+// Strict same-origin / allowlisted CORS with credentials + CSRF Origin check on mutations
+app.use((req, res, next) => {
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+  const originAllowed = isAllowedOrigin(origin, req);
+
+  if (origin && originAllowed) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Requested-With');
+  }
+
+  if (req.method === 'OPTIONS') {
+    return res.status(origin && !originAllowed ? 403 : 204).end();
+  }
+
+  if (origin && !originAllowed && STATE_CHANGING_METHODS.has(req.method)) {
+    return res.status(403).json({ detail: 'Cross-origin request forbidden.' });
+  }
+
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
@@ -181,11 +229,72 @@ function createSessionToken(username: string, isAdmin?: boolean): string {
   return `${data}.${signature}`;
 }
 
+const SESSION_COOKIE_NAME = 'jb_session';
+const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60; // 7 days
+const FORBIDDEN_COOKIE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  const out: Record<string, string> = Object.create(null);
+  if (!cookieHeader || typeof cookieHeader !== 'string') return out;
+  for (const pair of cookieHeader.split(';')) {
+    const eqIdx = pair.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = pair.slice(0, eqIdx).trim();
+    if (!key || FORBIDDEN_COOKIE_KEYS.has(key)) continue;
+    const rawVal = pair.slice(eqIdx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(rawVal);
+    } catch {
+      out[key] = rawVal;
+    }
+  }
+  return out;
+}
+
+function isSecureCookieRequest(req: express.Request): boolean {
+  if (process.env.NODE_ENV === 'production' || process.env.VERCEL === '1') return true;
+  const proto = req.headers['x-forwarded-proto'];
+  if (typeof proto === 'string' && proto.split(',')[0].trim() === 'https') return true;
+  return req.secure === true;
+}
+
+function buildCookieString(name: string, value: string, maxAgeSeconds: number, secure: boolean): string {
+  const parts = [
+    `${name}=${encodeURIComponent(value)}`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    `Max-Age=${maxAgeSeconds}`,
+  ];
+  if (maxAgeSeconds === 0) {
+    parts.push('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+  }
+  if (secure) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
+}
+
+function setSessionCookie(req: express.Request, res: express.Response, token: string): void {
+  res.setHeader(
+    'Set-Cookie',
+    buildCookieString(SESSION_COOKIE_NAME, token, SESSION_MAX_AGE_SECONDS, isSecureCookieRequest(req))
+  );
+}
+
+function clearSessionCookie(req: express.Request, res: express.Response): void {
+  res.setHeader(
+    'Set-Cookie',
+    buildCookieString(SESSION_COOKIE_NAME, '', 0, isSecureCookieRequest(req))
+  );
+}
+
 function verifySessionToken(token: string): SessionPayload | null {
   if (!token || typeof token !== 'string') return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [data, signature] = parts;
+  if (!data || !signature) return null;
   try {
     const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(data).digest('base64url');
     const sigBuf = Buffer.from(signature);
@@ -198,7 +307,16 @@ function verifySessionToken(token: string): SessionPayload | null {
       return null;
     }
     const payload = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')) as SessionPayload;
-    if (!payload.username || typeof payload.exp !== 'number') return null;
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      typeof payload.username !== 'string' ||
+      !USERNAME_RE.test(payload.username) ||
+      typeof payload.isAdmin !== 'boolean' ||
+      typeof payload.exp !== 'number'
+    ) {
+      return null;
+    }
     if (Date.now() > payload.exp) return null;
     return payload;
   } catch {
@@ -534,17 +652,18 @@ function parseContestProblems(raw: unknown): { letter: string; slug: string }[] 
 }
 
 function authenticate(req: express.Request, res: express.Response, next: express.NextFunction) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const cookies = parseCookies(req.headers.cookie);
+  const token = cookies[SESSION_COOKIE_NAME];
+  if (!token) {
     return res.status(401).json({ detail: 'Authentication required' });
   }
-  const token = authHeader.substring(7);
   const payload = verifySessionToken(token);
   if (!payload) {
+    clearSessionCookie(req, res);
     return res.status(401).json({ detail: 'Invalid or expired session' });
   }
 
-  // Look up in-memory user or fall back to verified stateless token payload across cold starts
+  // Look up in-memory user or fall back to verified stateless cookie payload across cold starts
   const existingUser = users.get(payload.username);
   const isAdmin = payload.isAdmin || isUserAdmin(payload.username);
   const user = existingUser || {
@@ -582,9 +701,8 @@ app.post('/api/auth/register', authRateLimiter, (req, res) => {
   const user = { username, passwordHash: hashPassword(password), isAdmin: false };
   users.set(username, user);
   const token = createSessionToken(username, false);
+  setSessionCookie(req, res, token);
   res.json({
-    access_token: token,
-    token_type: 'bearer',
     user: { username: user.username, is_admin: false, role: 'user' },
   });
 });
@@ -617,14 +735,14 @@ app.post('/api/auth/login', authRateLimiter, (req, res) => {
   }
 
   const token = createSessionToken(user.username, user.isAdmin);
+  setSessionCookie(req, res, token);
   res.json({
-    access_token: token,
-    token_type: 'bearer',
     user: { username: user.username, is_admin: user.isAdmin, role: user.isAdmin ? 'admin' : 'user' },
   });
 });
 
-app.post('/api/auth/logout', (_req, res) => {
+app.post('/api/auth/logout', (req, res) => {
+  clearSessionCookie(req, res);
   res.status(204).end();
 });
 
@@ -668,24 +786,6 @@ app.post('/api/auth/reset-password', authRateLimiter, (req, res) => {
   res.json({ ok: true, message: 'Password updated. Sign in with your new password.' });
 });
 
-app.post('/api/auth/token', authRateLimiter, (req, res) => {
-  const username = String(req.body?.username || '').trim();
-  const password = String(req.body?.password || '');
-  if (password.length > 128) {
-    dummyVerifyPassword('dummy');
-    return res.status(400).json({ detail: 'Incorrect username or password' });
-  }
-  const user = users.get(username);
-  if (!user) {
-    dummyVerifyPassword(password);
-    return res.status(400).json({ detail: 'Incorrect username or password' });
-  }
-  if (!verifyPassword(password, user.passwordHash)) {
-    return res.status(400).json({ detail: 'Incorrect username or password' });
-  }
-  const token = createSessionToken(user.username, user.isAdmin);
-  res.json({ access_token: token, token_type: 'bearer' });
-});
 
 app.get('/api/me', authenticate, (req, res) => {
   const user = (req as any).user;
