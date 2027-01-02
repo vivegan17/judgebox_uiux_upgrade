@@ -62,19 +62,19 @@ export function SubmissionsView({ onToast }: SubmissionsViewProps) {
     <main className="single contests-scroll-shell">
       <div className="kpi-grid">
         <div className="panel glass-card kpi-card">
-          <div className="kpi-label"><CheckCircle2 size={14} className="kpi-icon-ac" /> Problems Solved</div>
+          <div className="kpi-label">Problems Solved</div>
           <div className="kpi-value mono">{stats.solved}</div>
         </div>
         <div className="panel glass-card kpi-card">
-          <div className="kpi-label"><Code2 size={14} className="accent-icon-sm" /> Total Submissions</div>
+          <div className="kpi-label">Total Submissions</div>
           <div className="kpi-value mono">{stats.total}</div>
         </div>
         <div className="panel glass-card kpi-card">
-          <div className="kpi-label"><Activity size={14} className="accent-icon-sm" /> Acceptance Rate</div>
+          <div className="kpi-label">Acceptance Rate</div>
           <div className="kpi-value mono">{stats.rate}%</div>
         </div>
         <div className="panel glass-card kpi-card">
-          <div className="kpi-label"><Clock size={14} className="accent-icon-sm" /> Avg. AC Time</div>
+          <div className="kpi-label">Avg. AC Time</div>
           <div className="kpi-value mono">{stats.avgTime} ms</div>
         </div>
       </div>

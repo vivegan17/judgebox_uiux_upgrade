@@ -678,7 +678,6 @@ export function ProblemsView({
                     <span>Run</span>
                   </Button3D>
                   <Button3D variant="primary" id="submit" disabled={submitting} onClick={handleSubmit}>
-                    <Send size={14} />
                     <span>Submit</span>
                   </Button3D>
                 </div>

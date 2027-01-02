@@ -688,6 +688,17 @@ pre.stderr { color: var(--re); border-color: var(--re-border); margin-top: 8px; 
   letter-spacing: -0.035em;
   color: var(--ink);
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.waveform-logo {
+  width: 28px;
+  height: 14px;
+  display: inline-block;
+  vertical-align: middle;
+  color: var(--accent-hover);
 }
 
 .logo:hover { color: var(--ink); text-decoration: none; }

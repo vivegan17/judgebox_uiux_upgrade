@@ -141,7 +141,6 @@ export function HelperDrawer({
     <aside className="helper-drawer" aria-label="Helper Assistant">
       <div className="helper-head">
         <div className="helper-title">
-          <Sparkles size={15} className="accent-icon-sm" />
           <h3>Helper</h3>
         </div>
         <div className="helper-head-actions">

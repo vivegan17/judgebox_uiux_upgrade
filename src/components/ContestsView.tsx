@@ -85,7 +85,6 @@ export function ContestsListView({ onToast }: ContestsListProps) {
           <div>
             <h2>Contests</h2>
           </div>
-          <Trophy size={20} className="accent-icon" />
         </div>
 
         <div className="filter-bar contests-filter-bar">

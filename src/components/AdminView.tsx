@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, FormEvent, ChangeEvent } from 'react';
-import { Users, FileCode2, Trophy, Send, Shield, User as UserIcon } from 'lucide-react';
+import { Trophy, Send, Shield, User as UserIcon } from 'lucide-react';
 import { api, formatTime } from '../api';
 import { AdminOverview, ContestSummary, ProblemSummary, TestCase } from '../types';
 import { Button3D } from './Button3D';
@@ -244,19 +244,19 @@ export function AdminView({ onToast }: AdminViewProps) {
     <main className="single admin-layout">
       <div className="kpi-grid">
         <div className="panel glass-card kpi-card">
-          <div className="kpi-label"><Users size={14} className="accent-icon-sm" /><span>Registered Users</span></div>
+          <div className="kpi-label"><span>Registered Users</span></div>
           <div className="kpi-value mono">{overview?.users_count ?? '—'}</div>
         </div>
         <div className="panel glass-card kpi-card">
-          <div className="kpi-label"><FileCode2 size={14} className="accent-icon-sm" /><span>Problems</span></div>
+          <div className="kpi-label"><span>Problems</span></div>
           <div className="kpi-value mono">{overview?.problems_count ?? problems.length}</div>
         </div>
         <div className="panel glass-card kpi-card">
-          <div className="kpi-label"><Trophy size={14} className="accent-icon-sm" /><span>Contests</span></div>
+          <div className="kpi-label"><span>Contests</span></div>
           <div className="kpi-value mono">{overview?.contests_count ?? contests.length}</div>
         </div>
         <div className="panel glass-card kpi-card">
-          <div className="kpi-label"><Send size={14} className="accent-icon-sm" /><span>Submissions</span></div>
+          <div className="kpi-label"><span>Submissions</span></div>
           <div className="kpi-value mono">{overview?.submissions_count ?? '—'}</div>
         </div>
       </div>
